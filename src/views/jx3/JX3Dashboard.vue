@@ -155,6 +155,7 @@ import { ref, reactive, watch, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 
 // 列名配置（弹窗可修改，实时生效并本地持久化）
+
 const COL_LABEL_KEY = 'jx3_col_labels';
 const defaultLabels = {
   ordinary: '普通',
