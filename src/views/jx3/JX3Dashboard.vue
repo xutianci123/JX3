@@ -3,15 +3,40 @@
     <div class="toolbar">
       <el-button type="primary" @click="openConfig">秘境配置</el-button>
       <el-button type="primary" @click="addRole">角色新增</el-button>
+      <el-button type="primary" @click="dzAll">大战重置</el-button>
+      <el-button type="primary" @click="psAll">跑商重置</el-button>
+      <el-button type="primary" @click="gfAll">攻防重置</el-button>
       <el-button type="primary" @click="resetAll">全部重置</el-button>
+      <div style="margin-left: 10px;margin-top: 10px;"><el-text type="Default">假如未正常重置，请手动重置！假如未正常重置，请手动重置！假如未正常重置，请手动重置！假如未正常重置，请手动重置！</el-text></div>
     </div>
     <el-table :data="tableData" style="width: 100%" border>
       <el-table-column type="index" label="序号" width="70" align="center" />
       <el-table-column prop="userName" label="账号"   align="center" />
-      <el-table-column prop="roleName" label="角色"   align="center" />
+      <el-table-column prop="roleName" label="角色"   align="center" >
+        <template #default="scope">
+          <el-text class="mx-1" type="primary" @click="details(scope.row)">{{ scope.row.roleName }}</el-text>
+        </template>
+      </el-table-column>
       <el-table-column prop="serverName" label="区服"   align="center" />
       <el-table-column prop="sectName" label="门派"   align="center" />
-      <el-table-column prop="score" label="装分" align="center" width="100" />
+      <el-table-column prop="dazhan" :label="colLabels.dazhan" align="center">
+        <template #default="scope">
+          <div style="display: flex; align-items: center">
+            <el-select :class="selectClass(scope.row.dazhan)" v-model="scope.row.dazhan" placeholder="请选择">
+              <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="paoshang" :label="colLabels.paoshang" align="center">
+        <template #default="scope">
+          <div style="display: flex; align-items: center">
+            <el-select :class="selectClass(scope.row.paoshang)" v-model="scope.row.paoshang" placeholder="请选择">
+              <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column :label="colLabels.ordinary"   align="center">
         <template #default="scope">
           <div style="display: flex; align-items: center">
@@ -24,7 +49,7 @@
       <el-table-column prop="hero" :label="colLabels.hero"   align="center" >
         <template #default="scope">
           <div style="display: flex; align-items: center">
-            <el-select :class="selectClass(scope.row.hero)" v-model="scope.row.hero" placeholder="请选择" :disabled="Number(scope.row.score) < 20000">
+            <el-select :class="selectClass(scope.row.hero)" v-model="scope.row.hero" placeholder="请选择">
               <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </div>
@@ -96,6 +121,12 @@
             <el-form-item label="周常三">
               <el-input v-model="form.secretRealm3" placeholder="请输入周常三" />
             </el-form-item>
+            <el-form-item label="大战">
+              <el-input v-model="form.dazhan" placeholder="请输入大战" />
+            </el-form-item>
+            <el-form-item label="跑商">
+              <el-input v-model="form.paoshang" placeholder="请输入跑商" />
+            </el-form-item>
           </el-form>
         </div>
         <div class="modal-footer">
@@ -119,9 +150,6 @@
             </el-form-item>
             <el-form-item label="区服">
               <el-input v-model="roleForm.serverName" placeholder="请输入区服" />
-            </el-form-item>
-            <el-form-item label="装分">
-              <el-input-number v-model="roleForm.score" :min="0" :step="100" controls-position="right" style="width: 100%" />
             </el-form-item>
             <el-form-item label="门派">
               <el-select v-model="roleForm.sectName" placeholder="请选择门派" filterable style="width: 100%">
@@ -148,12 +176,13 @@
         </div>
       </div>
     </div>
+    <DetailsRole :visible="detailVisible" :row="detailRow" @close="detailVisible = false" />
   </div>
 </template>
 <script setup lang="ts">
-import { ref, reactive, watch, computed } from 'vue';
+import { ref, reactive, watch, computed, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
-
+import DetailsRole from './detailsRole.vue';
 // 列名配置（弹窗可修改，实时生效并本地持久化）
 
 const COL_LABEL_KEY = 'jx3_col_labels';
@@ -163,6 +192,8 @@ const defaultLabels = {
   secretRealm1: 'secretRealm1',
   secretRealm2: 'secretRealm2',
   secretRealm3: 'secretRealm3',
+  dazhan: '大战',
+  paoshang: '跑商',
 };
 const loadLabels = () => {
   try {
@@ -191,14 +222,15 @@ watch(colLabels, (v) => localStorage.setItem(COL_LABEL_KEY, JSON.stringify(v)), 
 const selectClass = (val: string) => val === '0' ? 'select-undone' : val === '1' ? 'select-done' : '';
 
 // 统计各秘境未打个数（值不为 '1' 即未完成/未打）
-type StatsKey =  'ordinary' | 'hero' | 'secretRealm1' | 'secretRealm2' | 'secretRealm3'
+type StatsKey = 'ordinary' | 'hero' | 'secretRealm1' | 'secretRealm2' | 'secretRealm3' | 'dazhan' | 'paoshang'
 const statFields: Array<{ key: StatsKey }> =[
   { key: 'ordinary' },
   { key: 'hero' },
   { key: 'secretRealm1' },
   { key: 'secretRealm2' },
   { key: 'secretRealm3' },
-  // { key: 'userName' },
+  { key: 'dazhan' },
+  { key: 'paoshang' },
 ];
 const stats = computed(() => {
   const count = (key: string) => tableData.value.filter((r: any) => r[key] !== '1').length;
@@ -208,6 +240,8 @@ const stats = computed(() => {
     secretRealm1: count('secretRealm1'),
     secretRealm2: count('secretRealm2'),
     secretRealm3: count('secretRealm3'),
+    dazhan: count('dazhan'),
+    paoshang: count('paoshang'),
   };
 });
 
@@ -358,31 +392,125 @@ const defaultTableData = [
     secretRealm3: '0',
   },
 ];
+
+// 角色详情
+const detailVisible = ref(false);
+const detailRow = ref<any>(null);
+const details = (row: any) => {
+  detailRow.value = row;
+  detailVisible.value = true;
+};
+// 所有状态字段默认值：主表格(普通/英雄/周常/大战/跑商) + 详情(小攻防/大攻防)，缺省补全避免旧数据报错
+const statusDefaults = {
+  ordinary: '0', hero: '0', secretRealm1: '0', secretRealm2: '0', secretRealm3: '0',
+  dazhan: '0', paoshang: '0',
+  smallAttackTue: '0', smallAttackThu: '0', bigAttackSat: '0', bigAttackSun: '0',
+};
+
 const loadTableData = () => {
   try {
     const s = localStorage.getItem(TABLE_DATA_KEY);
     if (s) {
       const arr = JSON.parse(s);
-      if (Array.isArray(arr)) return arr;
+      if (Array.isArray(arr)) return arr.map((r: any) => ({ ...statusDefaults, ...r }));
     }
   } catch { /* ignore */ }
-  return defaultTableData.map((r) => ({ ...r }));
+  return defaultTableData.map((r: any) => ({ ...statusDefaults, ...r }));
 };
 const tableData = ref(loadTableData());
 // 任意修改（新增/删除/改状态/改账号）自动写入本地
 watch(tableData, (v) => localStorage.setItem(TABLE_DATA_KEY, JSON.stringify(v)), { deep: true });
 
+// ===== 定时自动重置 =====
+// 跑商/大战：每日凌晨 3 点；周常：每周五早 7 点；25普通/25英雄：每周一早 7 点
+const RESET_TS_KEY = 'jx3_reset_timestamps';
+// 计算 lastTime 之后下一个「每天 hour 点整」的时间戳
+const nextDailyAt = (last: number, hour: number) => {
+  const d = new Date(last);
+  d.setHours(hour, 0, 0, 0);
+  if (d.getTime() <= last) d.setDate(d.getDate() + 1);
+  return d.getTime();
+};
+// 计算 lastTime 之后下一个「星期 weekday(0=周日..6=周六) hour 点整」的时间戳
+const nextWeeklyAt = (last: number, weekday: number, hour: number) => {
+  const d = new Date(last);
+  d.setHours(hour, 0, 0, 0);
+  const diff = (weekday - d.getDay() + 7) % 7;
+  d.setDate(d.getDate() + diff);
+  if (d.getTime() <= last) d.setDate(d.getDate() + 7);
+  return d.getTime();
+};
+const defaultResetTs = () => {
+  const now = Date.now();
+  return {
+    daily3: nextDailyAt(now, 3),   // 下次「每日凌晨 3 点」
+    fri7: nextWeeklyAt(now, 5, 7), // 下次「周五早 7 点」(getDay: 5=周五)
+    mon7: nextWeeklyAt(now, 1, 7), // 下次「周一早 7 点」(getDay: 1=周一)
+  };
+};
+const loadResetTs = () => {
+  try {
+    const s = localStorage.getItem(RESET_TS_KEY);
+    if (s) return { ...defaultResetTs(), ...JSON.parse(s) };
+  } catch { /* ignore */ }
+  return defaultResetTs();
+};
+const resetTs = ref(loadResetTs());
+watch(resetTs, (v) => localStorage.setItem(RESET_TS_KEY, JSON.stringify(v)), { deep: true });
+
+const applyAutoReset = () => {
+  const now = Date.now();
+  const ts = resetTs.value;
+  const msg: string[] = [];
+  // 跑商 / 大战 —— 每日凌晨 3 点
+  if (now >= ts.daily3) {
+    tableData.value.forEach((r: any) => { r.dazhan = '0'; r.paoshang = '0'; });
+    ts.daily3 = nextDailyAt(now, 3);
+    msg.push('跑商/大战');
+  }
+  // 周常 —— 每周五早 7 点
+  if (now >= ts.fri7) {
+    tableData.value.forEach((r: any) => { r.secretRealm1 = '0'; r.secretRealm2 = '0'; r.secretRealm3 = '0'; });
+    ts.fri7 = nextWeeklyAt(now, 5, 7);
+    msg.push('周常');
+  }
+  // 25普通 / 25英雄 / 大小攻防 —— 每周一早 7 点
+  if (now >= ts.mon7) {
+    tableData.value.forEach((r: any) => {
+      r.ordinary = '0';
+      r.hero = '0';
+      r.smallAttackTue = '0';
+      r.smallAttackThu = '0';
+      r.bigAttackSat = '0';
+      r.bigAttackSun = '0';
+    });
+    ts.mon7 = nextWeeklyAt(now, 1, 7);
+    msg.push('25普通/25英雄/大小攻防');
+  }
+  if (msg.length) ElMessage.success(`已到达重置时间，${msg.join('、')} 已自动重置为未完成`);
+};
+
+let resetTimer: ReturnType<typeof setInterval> | null = null;
+onMounted(() => {
+  applyAutoReset(); // 打开应用时先检查一次（离线几天后再打开也能补重置）
+  // 应用保持打开时，每分钟检查一次是否跨过重置点
+  resetTimer = setInterval(applyAutoReset, 60 * 1000);
+});
+onUnmounted(() => {
+  if (resetTimer) clearInterval(resetTimer);
+});
+
 // 角色新增
 const sectOptions = ['纯阳', '少林', '万花', '天策', '七秀', '藏剑', '五毒', '唐门', '明教', '丐帮', '苍云', '长歌', '霸刀', '蓬莱', '凌雪', '衍天', '药宗', '万灵','刀宗','段氏'];
 const roleDialogVisible = ref(false);
 const editingRow = ref<any>(null); // null=新增模式，否则为修改模式
-const roleForm = reactive({ roleName: '', userName: '', sectName: '', serverName: '', score: 0 });
+const roleForm = reactive({ roleName: '', userName: '', sectName: '', serverName: '' });
 const addRole = () => {
+  editingRow.value = null; // 新增模式
   roleForm.roleName = '';
   roleForm.userName = '';
   roleForm.sectName = '';
   roleForm.serverName = '';
-  roleForm.score = 0;
   roleDialogVisible.value = true;
 };
 const editRole = (row: any) => {
@@ -391,7 +519,6 @@ const editRole = (row: any) => {
   roleForm.userName = row.userName || '';
   roleForm.sectName = row.sectName || '';
   roleForm.serverName = row.serverName || '';
-  roleForm.score = Number(row.score) || 0;
   roleDialogVisible.value = true;
 };
 const saveRole = () => {
@@ -399,13 +526,11 @@ const saveRole = () => {
     ElMessage.warning('请填写角色名称');
     return;
   }
-  const score = Number(roleForm.score) || 0;
   const payload = {
     roleName: roleForm.roleName.trim(),
     userName: roleForm.userName || '',
     sectName: roleForm.sectName || '',
     serverName: roleForm.serverName || '',
-    score,
   };
   if (editingRow.value) {
     // 修改模式：原地更新该行
@@ -414,12 +539,8 @@ const saveRole = () => {
   } else {
     // 新增模式：追加新行
     tableData.value.push({
+      ...statusDefaults,
       ...payload,
-      ordinary: '0',
-      hero: '0',
-      secretRealm1: '0',
-      secretRealm2: '0',
-      secretRealm3: '0',
     });
     ElMessage.success('新增成功');
   }
@@ -455,16 +576,40 @@ const deleteRow = async (row: any) => {
   ElMessage.success('删除成功');
 };
 
-// 全部重置：所有选择框重置为 0（未完成）
-const resetAll = async () => {
-  const ok = await showConfirm('确定将所有角色的秘境状态重置为「未完成」吗？');
+// 大战重置：仅重置大战列
+const dzAll = async () => {
+  const ok = await showConfirm('确定将所有角色的「大战」重置为「未完成」吗？');
+  if (!ok) return;
+  tableData.value.forEach((row: any) => { row.dazhan = '0'; });
+  ElMessage.success('大战已重置');
+};
+// 跑商重置：仅重置跑商列
+const psAll = async () => {
+  const ok = await showConfirm('确定将所有角色的「跑商」重置为「未完成」吗？');
+  if (!ok) return;
+  tableData.value.forEach((row: any) => { row.paoshang = '0'; });
+  ElMessage.success('跑商已重置');
+};
+// 攻防重置：重置详情里的小攻防（周二/周四）、大攻防（周六/周日）
+const gfAll = async () => {
+  const ok = await showConfirm('确定将所有角色的「大小攻防」重置为「未完成」吗？');
   if (!ok) return;
   tableData.value.forEach((row: any) => {
-    row.ordinary = '0';
-    row.hero = '0';
-    row.secretRealm1 = '0';
-    row.secretRealm2 = '0';
-    row.secretRealm3 = '0';
+    row.smallAttackTue = '0';
+    row.smallAttackThu = '0';
+    row.bigAttackSat = '0';
+    row.bigAttackSun = '0';
+  });
+  ElMessage.success('大小攻防已重置');
+};
+
+// 全部重置：所有选择框（含详情里的小攻防/大攻防）重置为 0（未完成）
+const resetAll = async () => {
+  const ok = await showConfirm('确定将所有角色的秘境及攻防状态重置为「未完成」吗？');
+  if (!ok) return;
+  // 重置所有状态字段（主表格 + 详情攻防），统一置为未完成
+  tableData.value.forEach((row: any) => {
+    Object.keys(statusDefaults).forEach((k) => { row[k] = '0'; });
   });
   ElMessage.success('已全部重置');
 };
@@ -494,9 +639,17 @@ const resetAll = async () => {
   margin-bottom: 12px;
   margin-top: 60px;
 }
+/* 角色名悬浮变红 */
+.mx-1 {
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.mx-1:hover {
+  color: #f56c6c !important;
+}
 .stats {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 14px;
   margin-top: 16px;
 }
